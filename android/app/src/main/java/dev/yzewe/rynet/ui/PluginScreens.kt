@@ -94,6 +94,7 @@ private fun dangerTitle(res: Resources, key: String, m: Plugins.Manifest): Strin
     "net_lan" -> res.getString(R.string.plugins_danger_net_lan)
     "memory" -> res.getString(R.string.plugins_danger_memory, m.memoryMb)
     "keepalive" -> res.getString(R.string.plugins_danger_keepalive)
+    "routes" -> res.getString(R.string.plugins_danger_routes)
     else -> key
 }
 
@@ -102,6 +103,7 @@ private fun dangerText(res: Resources, key: String): String = when (key) {
     "net_lan" -> res.getString(R.string.plugins_danger_net_lan_text)
     "memory" -> res.getString(R.string.plugins_danger_memory_text)
     "keepalive" -> res.getString(R.string.plugins_danger_keepalive_text)
+    "routes" -> res.getString(R.string.plugins_danger_routes_text)
     else -> ""
 }
 
@@ -110,6 +112,7 @@ private fun dangerGlyph(key: String): ImageVector = when (key) {
     "net_lan" -> Glyph.Lan
     "memory" -> Glyph.Memory
     "keepalive" -> Glyph.Battery
+    "routes" -> Glyph.Route
     else -> Glyph.Shield
 }
 

@@ -80,6 +80,14 @@ pub fn log(level: u32, msg: &str) {
     unsafe { sys::log(level, msg.as_ptr(), msg.len()) }
 }
 
+pub fn set_routes(cidrs: &[&str]) -> Result<()> {
+    let body = serde_json::to_vec(cidrs)?;
+    match unsafe { sys::routes(body.as_ptr(), body.len()) } {
+        r if r < 0 => Err(Error::host(r)),
+        _ => Ok(()),
+    }
+}
+
 #[macro_export]
 macro_rules! info { ($($t:tt)*) => { $crate::log($crate::abi::log::INFO, &format!($($t)*)) } }
 #[macro_export]

@@ -31,6 +31,7 @@
     <string name="settings_server_info_description">Description</string>
     <string name="settings_server_info_protocol">Protocol</string>
     <string name="settings_grid_auto">Auto</string>
+    <string name="settings_tv_receiver">TV at %1$s</string>
     <string name="settings_grid_one">One</string>
     <string name="settings_grid_two">Two</string>
     <string name="settings_grid_three">Three</string>

@@ -34,6 +34,16 @@ impl Engine {
         let mut ctx = ctx.clone();
         for _ in 0..4 {
             let tag = match self.router.route_resolved(&ctx, ips) {
+                Decision::Outbound(t) if !self.outs.contains_key(&t) && self.strategies.contains_key(&t) => {
+                    if let Some((tag, out)) = self.balance_choice(&t) {
+                        note(&mut trace, format_args!("balancer:{t}"));
+                        finish(&mut trace, Some(&t), Some(&tag));
+                        return out;
+                    }
+                    note(&mut trace, format_args!("balancer:{t}"));
+                    finish(&mut trace, Some(&t), Some(&self.default_tag));
+                    return self.default.clone();
+                }
                 Decision::Outbound(t) => t,
                 Decision::Balancer(t) => {
                     if let Some((tag, out)) = self.balance_choice(&t) {

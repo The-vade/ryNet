@@ -14,9 +14,14 @@ object Tune {
         }
         val list = org.json.JSONArray()
         if (servers) {
-            for ((sel, tag) in Rules.servers(s.rules, s.sets)) {
+            for ((group, tag) in Rules.servers(s.rules, s.sets)) {
+                val sel = group.first()
                 val body = Subs.body(ctx, sel.sub) ?: continue
-                list.put(JSONObject().put("config", body).put("profile", sel.profile).put("tag", tag))
+                val o2 = JSONObject().put("config", body).put("profile", sel.profile).put("tag", tag)
+                val backups = org.json.JSONArray()
+                for (b in group.drop(1)) Subs.body(ctx, b.sub)?.let { backups.put(JSONObject().put("config", it).put("profile", b.profile)) }
+                if (backups.length() > 0) o2.put("backups", backups)
+                list.put(o2)
             }
         }
         if (list.length() > 0) o.put("servers", list)

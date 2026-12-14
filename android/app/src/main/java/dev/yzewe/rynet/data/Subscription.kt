@@ -226,7 +226,7 @@ object Subscription {
         conn.readTimeout = 20_000
         conn.setRequestProperty("User-Agent", agent)
         conn.setRequestProperty("Accept", "application/json, text/plain, */*")
-        Hwid.apply(ctx, conn)
+        if (u.host.equals(runCatching { URL(origin.trim()).host }.getOrNull(), ignoreCase = true)) Hwid.apply(ctx, conn)
         val withheld = Hwid.cleartext(u) && Settings.load(ctx).sendHwid
         fun hwidError(): Exception = if (withheld) hwidCleartext(ctx) else NeedHwid(ctx.getString(R.string.servers_sub_need_hwid))
         try {
@@ -236,8 +236,11 @@ object Subscription {
                 if (conn.getHeaderField("x-hwid-max-devices-reached") != null || (conn.getHeaderField("x-hwid-limit") != null && !needHwid && code != 200)) {
                     error(ctx.getString(R.string.servers_sub_device_limit))
                 }
-                val next = conn.getHeaderField("Location")?.takeIf { code in 300..399 && hops < 5 }?.let { runCatching { URL(u, it).toString() }.getOrNull() }
-                if (next != null) return@withDeadline fetch(ctx, next, agent, network, origin, hops + 1)
+                val next = conn.getHeaderField("Location")?.takeIf { code in 300..399 && hops < 5 }?.let { runCatching { URL(u, it) }.getOrNull() }
+                if (next != null) {
+                    if (u.protocol.equals("https", true) && !next.protocol.equals("https", true)) error(ctx.getString(R.string.servers_sub_insecure_redirect))
+                    return@withDeadline fetch(ctx, next.toString(), agent, network, origin, hops + 1)
+                }
                 if (code != 200) throw HttpStatus(code, ctx.getString(R.string.servers_sub_http_status, code))
                 val text = readLimited(ctx, d.wrap(conn.inputStream), MAX_BODY).decodeToString()
                 val profiles = runCatching { parse(text) }.getOrElse { if (needHwid) throw hwidError() else throw it }

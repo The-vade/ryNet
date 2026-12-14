@@ -59,6 +59,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
@@ -587,10 +588,14 @@ private fun ArrangeBar(pane: Boolean, onDone: () -> Unit) {
 private fun ArrangeRow(subs: List<Sub>, order: androidx.compose.runtime.snapshots.SnapshotStateList<String>) {
     val c = MaterialTheme.colorScheme
     val view = LocalView.current
-    val widths = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var dragged by remember { mutableStateOf<String?>(null) }
-    var dx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.toPx() }
+    var width by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var moved by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var origin by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val edge = with(density) { 48.dp.toPx() }
+    val pad = with(density) { 16.dp.toPx() }
     val wobble = androidx.compose.animation.core.rememberInfiniteTransition(label = "arrange")
     val tilt by wobble.animateFloat(
         -1f,
@@ -598,71 +603,131 @@ private fun ArrangeRow(subs: List<Sub>, order: androidx.compose.runtime.snapshot
         androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(240, easing = androidx.compose.animation.core.LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse),
         label = "tilt"
     )
-    Row(
-        Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        order.forEachIndexed { idx, id ->
-            val sub = subs.firstOrNull { it.id == id } ?: return@forEachIndexed
-            androidx.compose.runtime.key(id) {
-                val me = dragged == id
-                val lift by androidx.compose.animation.core.animateFloatAsState(if (me) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "lift")
-                Row(
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var held by remember { mutableStateOf<String?>(null) }
+    var left by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val drop = remember { androidx.compose.animation.core.Animatable(0f) }
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (dragged != null) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "lift")
+    fun release() {
+        if (dragged == null) return
+        left = origin + moved
+        dragged = null
+        scope.launch {
+            drop.snapTo(0f)
+            drop.animateTo(1f, androidx.compose.animation.core.tween(450, easing = androidx.compose.animation.core.LinearEasing))
+            if (dragged == null) held = null
+        }
+    }
+    fun settle() {
+        val key = dragged ?: return
+        val center = origin + moved + width / 2f
+        val seen = list.layoutInfo.visibleItemsInfo.filter { it.key != key }
+        val over = seen.firstOrNull { center >= it.offset && center <= it.offset + it.size }
+            ?: seen.lastOrNull()?.takeIf { center > it.offset + it.size && it.key == order.lastOrNull { k -> k != key } }
+            ?: seen.firstOrNull()?.takeIf { center < it.offset && it.key == order.firstOrNull { k -> k != key } }
+            ?: return
+        val from = order.indexOf(key)
+        val to = order.indexOf(over.key as? String ?: return)
+        if (from < 0 || to < 0 || from == to) return
+        val first = list.firstVisibleItemIndex
+        val offset = list.firstVisibleItemScrollOffset
+        order.add(to, order.removeAt(from))
+        if (from == first || to == first) list.requestScrollToItem(first, offset)
+        view.haptic(Haptic.Segment)
+    }
+    LaunchedEffect(dragged) {
+        val key = dragged ?: return@LaunchedEffect
+        while (dragged == key) {
+            androidx.compose.runtime.withFrameNanos { }
+            val left = origin + moved
+            val right = left + width
+            val info = list.layoutInfo
+            val step = when {
+                right > info.viewportEndOffset - edge && list.canScrollForward -> 14f
+                left < info.viewportStartOffset + edge && list.canScrollBackward -> -14f
+                else -> 0f
+            }
+            if (step != 0f) list.scrollBy(step)
+            settle()
+        }
+    }
+    @Composable
+    fun Chip(sub: Sub, t: Float, modifier: Modifier) {
+        Row(
+            modifier
+                .heightIn(min = 36.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                .background(androidx.compose.ui.graphics.lerp(c.card, c.primary, t))
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(subTitle(sub), color = androidx.compose.ui.graphics.lerp(c.onSurfaceVariant, c.onPrimary, t), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Box(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
+        androidx.compose.foundation.lazy.LazyRow(
+            state = list,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            itemsIndexed(order.toList(), key = { _, id -> id }) { idx, id ->
+                val sub = subs.firstOrNull { it.id == id } ?: return@itemsIndexed
+                val me = held == id
+                val pins = androidx.compose.ui.layout.LocalPinnableContainer.current
+                androidx.compose.runtime.DisposableEffect(me) {
+                    val handle = if (me) pins?.pin() else null
+                    onDispose { handle?.release() }
+                }
+                Chip(
+                    sub,
+                    0f,
                     Modifier
-                        .onSizeChanged { widths[id] = it.width }
-                        .zIndex(if (me) 1f else 0f)
+                        .animateItem()
                         .graphicsLayer {
-                            translationX = if (me) dx else 0f
-                            rotationZ = (1f - lift) * tilt * if (idx % 2 == 0) 1.2f else -1.2f
-                            scaleX = 1f + 0.06f * lift
-                            scaleY = 1f + 0.06f * lift
+                            alpha = if (me) 0f else 1f
+                            rotationZ = tilt * if (idx % 2 == 0) 1.2f else -1.2f
                         }
-                        .heightIn(min = 36.dp)
-                        .shadow(6.dp * lift, androidx.compose.foundation.shape.RoundedCornerShape(10.dp), ambientColor = RaisedShade, spotColor = RaisedShade)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                        .background(if (me) c.primary else c.card)
                         .pointerInput(id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
+                                    val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
+                                    origin = info?.offset?.toFloat() ?: 0f
+                                    width = info?.size ?: 0
+                                    moved = 0f
                                     dragged = id
-                                    dx = 0f
+                                    held = id
+                                    scope.launch { drop.snapTo(0f) }
                                     view.haptic(Haptic.LongPress)
                                 },
-                                onDragEnd = {
-                                    dragged = null
-                                    dx = 0f
-                                },
-                                onDragCancel = {
-                                    dragged = null
-                                    dx = 0f
-                                }
+                                onDragEnd = { release() },
+                                onDragCancel = { release() }
                             ) { change, amount ->
                                 change.consume()
-                                dx += amount.x
-                                val i = order.indexOf(id)
-                                if (dx > 0f && i < order.lastIndex) {
-                                    val w = (widths[order[i + 1]] ?: 0) + gap
-                                    if (dx > w / 2f) {
-                                        order.add(i + 1, order.removeAt(i))
-                                        dx -= w
-                                        view.haptic(Haptic.Segment)
-                                    }
-                                } else if (dx < 0f && i > 0) {
-                                    val w = (widths[order[i - 1]] ?: 0) + gap
-                                    if (-dx > w / 2f) {
-                                        order.add(i - 1, order.removeAt(i))
-                                        dx += w
-                                        view.haptic(Haptic.Segment)
-                                    }
-                                }
+                                moved += amount.x
+                                settle()
                             }
                         }
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(subTitle(sub), color = if (me) c.onPrimary else c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                )
             }
+        }
+        val key = held
+        val sub = key?.let { k -> subs.firstOrNull { it.id == k } }
+        if (sub != null) {
+            val settling = dragged == null
+            val k = if (settling) drop.value else 0f
+            val slot = key.let { h -> list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == h }?.offset?.toFloat() } ?: left
+            Chip(
+                sub,
+                1f - k.coerceIn(0f, 1f),
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .graphicsLayer {
+                        translationX = pad + if (settling) left + (slot - left) * androidx.compose.animation.core.FastOutSlowInEasing.transform(k) else origin + moved
+                        scaleX = 1f + 0.06f * lift
+                        scaleY = 1f + 0.06f * lift
+                    }
+                    .shadow(6.dp * lift, androidx.compose.foundation.shape.RoundedCornerShape(10.dp), ambientColor = RaisedShade, spotColor = RaisedShade)
+            )
         }
     }
 }

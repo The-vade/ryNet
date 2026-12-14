@@ -22,6 +22,7 @@ macro_rules! imports {
 
 imports! {
     fn log(level: u32, ptr: *const u8, len: usize);
+    fn routes(ptr: *const u8, len: usize) -> i32;
     fn now_ms() -> i64;
     fn unix_ms() -> i64;
     fn random(ptr: *mut u8, len: usize) -> i32;

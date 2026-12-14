@@ -170,6 +170,7 @@
     <string name="servers_sub_refused">Провайдер подписки не пустил: ссылка устарела или подписка закончилась</string>
     <string name="servers_sub_link_not_found">Ссылка не найдена — возможно, устарела: возьмите новую у провайдера</string>
     <string name="servers_sub_too_many_requests">Слишком много запросов — попробуйте через минуту</string>
+    <string name="servers_sub_insecure_redirect">Сайт подписки перенаправил на незащищённый адрес — ссылку не загрузили</string>
     <string name="servers_sub_site_down">Сайт подписки сейчас не работает (ошибка %1$d) — попробуйте позже</string>
     <string name="servers_sub_host_not_found">Адрес подписки не найден — проверьте ссылку и интернет</string>
     <string name="servers_sub_timeout">Сайт подписки не ответил вовремя — возможно, он недоступен в этой сети</string>

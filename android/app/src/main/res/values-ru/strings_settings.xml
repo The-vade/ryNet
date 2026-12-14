@@ -31,6 +31,7 @@
     <string name="settings_server_info_description">Описание</string>
     <string name="settings_server_info_protocol">Протокол</string>
     <string name="settings_grid_auto">Авто</string>
+    <string name="settings_tv_receiver">Телевизор %1$s</string>
     <string name="settings_grid_one">Одна</string>
     <string name="settings_grid_two">Две</string>
     <string name="settings_grid_three">Три</string>

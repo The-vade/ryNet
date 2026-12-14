@@ -198,6 +198,7 @@
     <string name="rules_cancel">Отмена</string>
     <string name="rules_done_n">Готово · %1$d</string>
     <string name="rules_done">Готово</string>
+    <string name="rules_server_order">Если первый сервер не отвечает, правило переходит на следующий по номеру</string>
     <string name="rules_search">Поиск</string>
     <string name="rules_system">Системные</string>
     <string name="rules_part">Часть %1$d из %2$d</string>

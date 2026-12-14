@@ -10,6 +10,8 @@
     <string name="plugins_danger_net_lan_text">The router and devices on the home network</string>
     <string name="plugins_danger_memory_text">Pushes other apps out of memory on a low-end phone</string>
     <string name="plugins_danger_keepalive_text">Wakes the phone on timers, uses battery</string>
+    <string name="plugins_danger_routes">Its own routes</string>
+    <string name="plugins_danger_routes_text">Sends the networks it names through its server</string>
     <string name="plugins_too_large">File is too large</string>
     <string name="plugins_not_plugin">Not a ryNet plugin: %1$s</string>
     <string name="plugins_install">Install</string>

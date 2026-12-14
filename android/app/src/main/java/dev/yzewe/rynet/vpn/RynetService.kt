@@ -1207,7 +1207,7 @@ class RynetService : VpnService() {
                 failingAlerted = true
                 if (Settings.load(this@RynetService).healthNotify) runCatching { notifyStillFailing(l) }
             }
-            main.postDelayed(this, FAILING_CHECK_MS)
+            main.postDelayed(this, if (failingAlerted && failingProgress == 0) FAILING_CHECK_MS * 8 else FAILING_CHECK_MS)
         }
     }
 

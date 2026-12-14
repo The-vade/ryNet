@@ -170,6 +170,7 @@
     <string name="servers_sub_refused">The subscription provider refused: the link is outdated or the subscription has ended</string>
     <string name="servers_sub_link_not_found">Link not found — it may be outdated: get a new one from the provider</string>
     <string name="servers_sub_too_many_requests">Too many requests — try again in a minute</string>
+    <string name="servers_sub_insecure_redirect">The subscription site redirected to an insecure address, so the link was not loaded</string>
     <string name="servers_sub_site_down">The subscription site is down right now (error %1$d) — try later</string>
     <string name="servers_sub_host_not_found">Subscription address not found — check the link and the internet</string>
     <string name="servers_sub_timeout">The subscription site didn\'t answer in time — it may be unreachable on this network</string>

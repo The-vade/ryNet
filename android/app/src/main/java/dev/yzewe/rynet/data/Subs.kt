@@ -14,7 +14,18 @@ data class Sub(val id: String, val info: SubInfo, val name: String? = null, val 
     val title: String get() = info.title ?: info.url.substringAfter("://").substringBefore('/')
 }
 
-data class Selection(val sub: String, val profile: String)
+data class Selection(val sub: String, val profile: String) {
+    companion object {
+        fun toJson(list: List<Selection>): org.json.JSONArray = org.json.JSONArray(list.map { org.json.JSONObject().put("sub", it.sub).put("profile", it.profile) })
+
+        fun fromJson(a: org.json.JSONArray?): List<Selection> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+            val o = a!!.optJSONObject(i) ?: return@mapNotNull null
+            val sub = o.optString("sub").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val profile = o.optString("profile").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            Selection(sub, profile)
+        }
+    }
+}
 
 fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?')
 

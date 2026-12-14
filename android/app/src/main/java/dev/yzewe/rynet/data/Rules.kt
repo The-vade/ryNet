@@ -28,7 +28,9 @@ enum class RuleAction(val key: String, @StringRes val title: Int, val mihomo: St
     }
 }
 
-data class Rule(val kind: RuleKind, val value: String, val action: RuleAction, val server: Selection? = null) {
+data class Rule(val kind: RuleKind, val value: String, val action: RuleAction, val server: Selection? = null, val backups: List<Selection> = emptyList()) {
+    val servers: List<Selection> get() = listOfNotNull(server) + backups
+
     fun mihomo(target: String? = null): String? {
         val to = if (action == RuleAction.Server) target ?: return null else action.mihomo
         return when (kind) {
@@ -47,22 +49,23 @@ object Rules {
         val tags = servers(rules, on)
         return (
             rules.filterNot { appsOnly && it.kind == RuleKind.App && it.action == RuleAction.Proxy }
-                .mapNotNull { r -> r.mihomo(r.server?.let { tags[it] }) } +
-                on.flatMap { s -> s.mihomo(s.server?.let { tags[it] }) } +
+                .mapNotNull { r -> r.mihomo(tags[r.servers]) } +
+                on.flatMap { s -> s.mihomo(tags[s.servers]) } +
                 extra.lines().map { it.trim() }.filter { it.isNotEmpty() }
             ).joinToString("\n")
     }
 
-    fun servers(rules: List<Rule>, sets: List<RuleSet> = emptyList()): Map<Selection, String> = (
-        rules.filter { it.action == RuleAction.Server }.mapNotNull { it.server } +
-            sets.filter { it.enabled && it.action == RuleAction.Server }.mapNotNull { it.server }
-        ).distinct()
+    fun servers(rules: List<Rule>, sets: List<RuleSet> = emptyList()): Map<List<Selection>, String> = (
+        rules.filter { it.action == RuleAction.Server }.map { it.servers } +
+            sets.filter { it.enabled && it.action == RuleAction.Server }.map { it.servers }
+        ).filter { it.isNotEmpty() }.distinct()
         .withIndex().associate { (i, s) -> s to "rynet-app$i" }
 
     fun toJson(rules: List<Rule>): JSONArray = JSONArray(
         rules.map {
             JSONObject().put("kind", it.kind.key).put("value", it.value).put("action", it.action.key)
                 .apply { it.server?.let { s -> put("sub", s.sub).put("profile", s.profile) } }
+                .apply { if (it.backups.isNotEmpty()) put("backups", Selection.toJson(it.backups)) }
         }
     )
 
@@ -72,7 +75,8 @@ object Rules {
             RuleKind.of(o.optString("kind")) ?: return@mapNotNull null,
             o.optString("value").takeIf { it.isNotBlank() } ?: return@mapNotNull null,
             RuleAction.of(o.optString("action")) ?: RuleAction.Proxy,
-            o.optString("sub").takeIf { it.isNotEmpty() }?.let { sub -> o.optString("profile").takeIf { it.isNotEmpty() }?.let { Selection(sub, it) } }
+            o.optString("sub").takeIf { it.isNotEmpty() }?.let { sub -> o.optString("profile").takeIf { it.isNotEmpty() }?.let { Selection(sub, it) } },
+            Selection.fromJson(o.optJSONArray("backups"))
         ).let { if (it.action == RuleAction.Server && it.server == null) it.copy(action = RuleAction.Proxy) else it }
     }
 

@@ -38,7 +38,22 @@ impl Engine {
             direct: direct_tag.clone(),
             reject: block_tag.clone(),
             proxy: proxy_tag.clone(),
-            known: profile.outbounds.iter().filter(|o| o.tag.starts_with("rynet-app")).map(|o| o.tag.clone()).collect(),
+            known: profile
+                .outbounds
+                .iter()
+                .map(|o| o.tag.clone())
+                .chain(
+                    profile
+                        .routing
+                        .as_ref()
+                        .and_then(|r| r.get("balancers"))
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|b| b.get("tag").and_then(Value::as_str).map(str::to_owned)),
+                )
+                .filter(|t| t.starts_with("rynet-app"))
+                .collect(),
         };
         let own = opts.user_rules.as_str();
         let user = rv_rules::mihomo::translate(own, &targets);
@@ -113,7 +128,40 @@ impl Engine {
             let hosts: Vec<String> = opts.proxy_hosts.iter().map(|h| format!("full:{h}")).collect();
             vec![serde_json::json!({ "type": "field", "domain": hosts, "outboundTag": proxy_tag })]
         };
-        let rules: Vec<Value> = forced.into_iter().chain(user.rules).chain(lan).chain(sub_rules).collect();
+        #[cfg(feature = "plugins")]
+        let plugin_rules: Vec<Value> = if opts.routing == RoutingMode::Direct {
+            Vec::new()
+        } else {
+            let groups: std::collections::HashSet<String> = profile
+                .routing
+                .as_ref()
+                .and_then(|r| r.get("balancers"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|b| b.get("tag").and_then(Value::as_str).map(str::to_owned))
+                .collect();
+            profile
+                .outbounds
+                .iter()
+                .filter(|o| o.tag == "proxy" || o.tag.starts_with("rynet-app"))
+                .filter_map(|o| {
+                    let rv_config::OutboundKind::Plugin { protocol, .. } = &o.kind else { return None };
+                    let routes = crate::plugin::for_protocol(protocol)?.routes();
+                    if routes.is_empty() {
+                        return None;
+                    }
+                    let target = match o.tag.split_once('~') {
+                        Some((g, _)) if groups.contains(g) => g.to_string(),
+                        _ => o.tag.clone(),
+                    };
+                    Some(serde_json::json!({ "type": "field", "ip": routes, "outboundTag": target }))
+                })
+                .collect()
+        };
+        #[cfg(not(feature = "plugins"))]
+        let plugin_rules: Vec<Value> = Vec::new();
+        let rules: Vec<Value> = forced.into_iter().chain(user.rules).chain(plugin_rules).chain(lan).chain(sub_rules).collect();
         if let Some(obj) = routing.as_object_mut() {
             obj.insert("rules".into(), Value::Array(rules));
         }

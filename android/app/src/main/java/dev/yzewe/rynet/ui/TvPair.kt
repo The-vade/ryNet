@@ -37,6 +37,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -128,9 +130,9 @@ fun TvSendSheet(offer: TvLink.Offer, subs: List<Sub>, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val snackbars = LocalSnackbars.current
     val scope = rememberCoroutineScope()
-    var picked by rememberSaveable { mutableStateOf(subs.firstOrNull()?.id?.let { setOf(it) } ?: emptySet()) }
+    var picked by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var extra by rememberSaveable { mutableStateOf("") }
-    var syncHwid by rememberSaveable { mutableStateOf(true) }
+    var syncHwid by rememberSaveable { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var dismiss by remember { mutableStateOf(0L) }
     val newUrl = extra.trim().takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
@@ -156,11 +158,14 @@ fun TvSendSheet(offer: TvLink.Offer, subs: List<Sub>, onDismiss: () -> Unit) {
         }
         Unit
     }
+    val scroll = androidx.compose.foundation.rememberScrollState()
     AppSheet(
         title = stringResource(R.string.settings_tv_send_title),
         onDismiss = onDismiss,
         dismissRequestId = dismiss,
         imePadding = true,
+        topDivider = scroll.canScrollBackward,
+        bottomDivider = scroll.canScrollForward,
         footer = {
             Button(
                 onClick = send,
@@ -176,7 +181,15 @@ fun TvSendSheet(offer: TvLink.Offer, subs: List<Sub>, onDismiss: () -> Unit) {
             }
         }
     ) {
-        TvSendForm(subs, picked, { id -> picked = if (id in picked) picked - id else picked + id }, extra, { extra = it }, syncHwid) { syncHwid = !syncHwid }
+        Column(Modifier.verticalScroll(scroll)) {
+            Text(
+                stringResource(R.string.settings_tv_receiver, offer.host),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            TvSendForm(subs, picked, { id -> picked = if (id in picked) picked - id else picked + id }, extra, { extra = it }, syncHwid) { syncHwid = !syncHwid }
+        }
     }
 }
 

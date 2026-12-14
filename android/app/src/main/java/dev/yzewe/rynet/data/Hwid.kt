@@ -26,7 +26,7 @@ object Hwid {
             conn.setRequestProperty("x-ver-os", Build.VERSION.RELEASE)
             conn.setRequestProperty("x-device-model", Build.MODEL)
         }
-        if (s.subClient == SubClient.Custom) for ((k, v) in headers(s.subHeaders)) conn.setRequestProperty(k, v)
+        if (s.subClient == SubClient.Custom && !cleartext(conn.url)) for ((k, v) in headers(s.subHeaders)) conn.setRequestProperty(k, v)
     }
 
     fun headers(text: String): List<Pair<String, String>> = text.lines().mapNotNull { l ->

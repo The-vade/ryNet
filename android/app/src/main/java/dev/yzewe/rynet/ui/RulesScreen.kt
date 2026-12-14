@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -464,7 +466,7 @@ private fun RuleRow(rule: Rule, label: String?, index: Int, count: Int, modifier
         oneLine = true,
         stackedTrailing = true,
         overflow = if (rule.kind == RuleKind.App && label != null) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis
-    ) { ActionTag(rule.action, rule.server?.profile) }
+    ) { ActionTag(rule.action, rule.server?.profile?.let { p -> if (rule.backups.isEmpty()) p else "$p +${rule.backups.size}" }) }
 }
 
 private fun kindIcon(k: RuleKind) = when (k) {
@@ -507,9 +509,9 @@ private fun RuleEditor(
     val res = LocalResources.current
     var kind by rememberSaveable { mutableStateOf(initial?.kind ?: RuleKind.Domain) }
     var action by rememberSaveable { mutableStateOf(initial?.action ?: RuleAction.Proxy) }
-    var serverSub by rememberSaveable { mutableStateOf(initial?.server?.sub.orEmpty()) }
-    var serverProfile by rememberSaveable { mutableStateOf(initial?.server?.profile.orEmpty()) }
-    val server = Selection(serverSub, serverProfile).takeIf { serverSub.isNotEmpty() && serverProfile.isNotEmpty() }
+    var chosen by rememberSaveable { mutableStateOf(initial?.servers.orEmpty().map { it.sub + "\u0000" + it.profile }) }
+    val servers = chosen.map { Selection(it.substringBefore('\u0000'), it.substringAfter('\u0000')) }
+    val server = servers.firstOrNull()
     var text by rememberSaveable { mutableStateOf(initial?.value.orEmpty()) }
     val multi = initial == null
     var picked by rememberSaveable { mutableStateOf(if (initial?.kind == RuleKind.App) listOf(initial.value) else emptyList()) }
@@ -586,10 +588,7 @@ private fun RuleEditor(
                 Spacer(Modifier.height(12.dp))
                 Choice(RuleAction.entries, action, { res.getString(it.title) }, { action = it })
                 AnimatedVisibility(action == RuleAction.Server, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    ServerPicker(server) {
-                        serverSub = it.sub
-                        serverProfile = it.profile
-                    }
+                    ServerOrderPicker(servers) { list -> chosen = list.map { it.sub + "\u0000" + it.profile } }
                 }
                 CoverNote(warnings)
                 AnimatedVisibility(kind == RuleKind.App && action != RuleAction.Direct && Build.VERSION.SDK_INT < 29) {
@@ -619,7 +618,7 @@ private fun RuleEditor(
                             RuleKind.App -> picked.ifEmpty { listOf(value) }
                             else -> listOf(value)
                         }
-                        onSave(values.map { Rule(kind, it, action, to) })
+                        onSave(values.map { Rule(kind, it, action, to, if (to != null) servers.drop(1) else emptyList()) })
                     },
                     enabled = valid,
                     shapes = ButtonDefaults.shapes(),
@@ -630,6 +629,42 @@ private fun RuleEditor(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RuleChoiceRow(
+    selected: Boolean,
+    joinTop: Boolean,
+    joinBottom: Boolean,
+    modifier: Modifier = Modifier,
+    haptic: Haptic = if (selected) Haptic.ToggleOff else Haptic.ToggleOn,
+    onClick: () -> Unit,
+    content: @Composable RowScope.(Color) -> Unit
+) {
+    val c = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val src = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(if (selected) c.secondaryContainer else c.secondaryContainer.copy(alpha = 0f), Springs.effects(), label = "choiceBg")
+    val fg by animateColorAsState(if (selected) c.onSecondaryContainer else c.onSurface, Springs.effects(), label = "choiceFg")
+    val top by animateDpAsState(if (selected && joinTop) Segments.Inner else Segments.Outer, Springs.spatial(), label = "choiceTop")
+    val bottom by animateDpAsState(if (selected && joinBottom) Segments.Inner else Segments.Outer, Springs.spatial(), label = "choiceBottom")
+    Row(
+        modifier
+            .padding(vertical = Segments.Gap / 2)
+            .fillMaxWidth()
+            .pressSquish(src, 0.98f)
+            .clip(RoundedCornerShape(top.coerceAtLeast(0.dp), top.coerceAtLeast(0.dp), bottom.coerceAtLeast(0.dp), bottom.coerceAtLeast(0.dp)))
+            .drawBehind { drawRect(bg) }
+            .clickable(src, LocalIndication.current) {
+                view.haptic(haptic)
+                onClick()
+            }
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        content(fg)
     }
 }
 
@@ -645,32 +680,13 @@ internal fun AppChoice(
 ) {
     val ctx = LocalContext.current
     val c = MaterialTheme.colorScheme
-    val view = LocalView.current
-    val src = remember { MutableInteractionSource() }
     val icon by produceState<ImageBitmap?>(null, app.pkg) {
         value = withContext(Dispatchers.IO) {
             runCatching { ctx.packageManager.getApplicationIcon(app.pkg).toBitmap(72, 72).asImageBitmap() }.getOrNull()
         }
     }
-    val bg by animateColorAsState(if (selected) c.secondaryContainer else c.secondaryContainer.copy(alpha = 0f), Springs.effects(), label = "appBg")
-    val fg by animateColorAsState(if (selected) c.onSecondaryContainer else c.onSurface, Springs.effects(), label = "appFg")
-    val top by animateDpAsState(if (selected && joinTop) Segments.Inner else Segments.Outer, Springs.spatial(), label = "appTop")
-    val bottom by animateDpAsState(if (selected && joinBottom) Segments.Inner else Segments.Outer, Springs.spatial(), label = "appBottom")
     val check by animateFloatAsState(if (selected) 1f else 0f, if (selected) Springs.bouncy() else Springs.effects(), label = "appCheck")
-    Row(
-        modifier
-            .padding(vertical = Segments.Gap / 2)
-            .fillMaxWidth()
-            .pressSquish(src, 0.98f)
-            .clip(RoundedCornerShape(top.coerceAtLeast(0.dp), top.coerceAtLeast(0.dp), bottom.coerceAtLeast(0.dp), bottom.coerceAtLeast(0.dp)))
-            .drawBehind { drawRect(bg) }
-            .clickable(src, LocalIndication.current) {
-                view.haptic(if (selected) Haptic.ToggleOff else Haptic.ToggleOn)
-                onClick()
-            }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    RuleChoiceRow(selected, joinTop, joinBottom, modifier, onClick = onClick) { fg ->
         Box(Modifier.size(32.dp)) { icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(32.dp)) } }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -720,6 +736,62 @@ internal fun ServerPicker(selected: Selection?, onPick: (Selection) -> Unit) {
                     if (on) Icon(Glyph.Check, contentDescription = null, tint = c.onSecondaryContainer)
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun ServerOrderPicker(selected: List<Selection>, onChange: (List<Selection>) -> Unit) {
+    val ctx = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    val subs = remember { Subs.list(ctx) }
+    var sub by rememberSaveable { mutableStateOf(selected.firstOrNull()?.sub ?: Subs.selection(ctx)?.sub ?: subs.firstOrNull()?.id) }
+    val profiles by produceState(emptyList<Profile>(), sub) {
+        value = sub?.let { id -> withContext(Dispatchers.IO) { runCatching { Subs.profiles(ctx, id) }.getOrDefault(emptyList()) } }.orEmpty()
+    }
+    val visible = remember(profiles) { profiles.filter { it.supported } }
+    val ranks = remember(selected, sub) {
+        buildMap {
+            selected.forEachIndexed { index, server ->
+                if (server.sub == sub) put(server.profile, index + 1)
+            }
+        }
+    }
+    Column(Modifier.padding(top = 12.dp)) {
+        SubChips(subs, sub) { sub = it }
+        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+            itemsIndexed(visible, key = { _, p -> p.remarks }) { i, p ->
+                val rank = ranks[p.remarks]
+                RuleChoiceRow(
+                    selected = rank != null,
+                    joinTop = visible.getOrNull(i - 1)?.remarks in ranks,
+                    joinBottom = visible.getOrNull(i + 1)?.remarks in ranks,
+                    haptic = Haptic.Segment,
+                    onClick = {
+                        sub?.let { id ->
+                            val server = Selection(id, p.remarks)
+                            onChange(if (rank != null) selected - server else selected + server)
+                        }
+                    }
+                ) { fg ->
+                    FlagIcon(p.flag, Modifier.size(width = 28.dp, height = 21.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(p.name, style = MaterialTheme.typography.bodyLarge, color = fg, modifier = Modifier.weight(1f))
+                    if (rank != null) {
+                        Box(Modifier.size(24.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
+                            Text(rank.toString(), style = MaterialTheme.typography.labelMedium, color = c.onPrimary)
+                        }
+                    }
+                }
+            }
+        }
+        if (selected.size > 1) {
+            Text(
+                stringResource(R.string.rules_server_order),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp)
+            )
         }
     }
 }

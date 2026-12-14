@@ -351,7 +351,11 @@ private class Recorder(private val ctx: Context) {
         val fresh = runCatching { ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 16) }
             .getOrNull().orEmpty().filter { it.timestamp > seen }.sortedBy { it.timestamp }
         for (e in fresh) {
-            val trace = if (e.reason == ApplicationExitInfo.REASON_ANR) anrTrace(e) else null
+            val trace = when {
+                e.reason == ApplicationExitInfo.REASON_ANR -> anrTrace(e)
+                e.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && Build.VERSION.SDK_INT >= 31 -> nativeTrace(e)
+                else -> null
+            }
             Diag.event(
                 ctx, "exit",
                 "at" to Instant.ofEpochMilli(e.timestamp).toString(),
@@ -367,6 +371,32 @@ private class Recorder(private val ctx: Context) {
         }
         fresh.lastOrNull()?.let { prefs.edit().putLong("exit_seen", it.timestamp).apply() }
     }
+
+    @androidx.annotation.RequiresApi(31)
+    private fun nativeTrace(e: ApplicationExitInfo): String? = runCatching {
+        e.traceInputStream?.use { input ->
+            val buf = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(16 shl 10)
+            while (buf.size() < ANR_READ_MAX) {
+                val k = input.read(chunk)
+                if (k <= 0) break
+                buf.write(chunk, 0, k)
+            }
+            val found = LinkedHashSet<String>()
+            val run = StringBuilder()
+            fun flush() {
+                val t = run.toString()
+                if (t.length >= 4 && (".so" in t || t.startsWith("_Z") || "::" in t || t.startsWith("Java_") || "abort" in t || "Abort" in t || "SIG" in t || "Cause" in t)) found += t
+                run.setLength(0)
+            }
+            for (b in buf.toByteArray()) {
+                val c = b.toInt() and 0xff
+                if (c in 0x20..0x7e) run.append(c.toChar()) else flush()
+            }
+            flush()
+            found.take(80).joinToString("\n").take(ANR_TRACE_MAX).ifEmpty { null }
+        }
+    }.getOrNull()
 
     @androidx.annotation.RequiresApi(30)
     private fun anrTrace(e: ApplicationExitInfo): String? = runCatching {

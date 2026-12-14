@@ -35,8 +35,8 @@ android {
         applicationId = "dev.yzewe.rynet"
         minSdk = coreApi
         targetSdk = 36
-        versionCode = 266
-        versionName = "1.22.2"
+        versionCode = 271
+        versionName = "1.23.0"
         ndk { abiFilters += coreAbi.split(",") }
         manifestPlaceholders["tvLauncher"] = tv.toString()
         resValue("bool", "play", play.toString())

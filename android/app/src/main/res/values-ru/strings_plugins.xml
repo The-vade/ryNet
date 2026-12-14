@@ -10,6 +10,8 @@
     <string name="plugins_danger_net_lan_text">Роутер и устройства в домашней сети</string>
     <string name="plugins_danger_memory_text">На слабом телефоне вытесняет другие приложения</string>
     <string name="plugins_danger_keepalive_text">Будит телефон по таймеру, расходует батарею</string>
+    <string name="plugins_danger_routes">Свои маршруты</string>
+    <string name="plugins_danger_routes_text">Направляет указанные им сети через свой сервер</string>
     <string name="plugins_too_large">Файл слишком большой</string>
     <string name="plugins_not_plugin">Это не плагин ryNet: %1$s</string>
     <string name="plugins_install">Установить</string>

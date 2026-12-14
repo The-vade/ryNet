@@ -167,6 +167,24 @@ pub fn on_keepalive(hook: Option<Hook>) {
     *KEEPALIVE_HOOK.lock().unwrap_or_else(|e| e.into_inner()) = hook;
 }
 
+static KEEPALIVE_OWNER: AtomicU64 = AtomicU64::new(0);
+
+pub fn own_keepalive(hook: Hook) -> u64 {
+    let owner = KEEPALIVE_OWNER.fetch_add(1, Relaxed) + 1;
+    *KEEPALIVE_HOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some(hook.clone());
+    if KEEPALIVE_LIVE.load(Relaxed) > 0 {
+        hook(true);
+    }
+    owner
+}
+
+pub fn release_keepalive(owner: u64) {
+    let mut g = KEEPALIVE_HOOK.lock().unwrap_or_else(|e| e.into_inner());
+    if KEEPALIVE_OWNER.load(Relaxed) == owner {
+        *g = None;
+    }
+}
+
 #[cfg(windows)]
 pub fn map(_path: &Path) -> io::Result<()> {
     Err(io::Error::new(io::ErrorKind::Unsupported, "shared-file counters are not used by the Windows desktop core"))

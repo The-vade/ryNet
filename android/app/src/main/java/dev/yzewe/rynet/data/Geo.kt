@@ -11,6 +11,8 @@ object Geo {
     private val MIHOMO_REF = Regex("""(?im)^\s*-?\s*(GEOSITE|GEOIP)\s*,\s*([a-z0-9!@._-]+)""")
     private val SMART = setOf("geosite" to "category-ru", "geoip" to "ru")
 
+    private const val MAX_REFS = 256
+
     fun dir(ctx: Context) = File(ctx.filesDir, "geo").apply { mkdirs() }
 
     fun referenced(text: String): Set<Pair<String, String>> = (
@@ -21,7 +23,7 @@ object Geo {
         .toSet()
 
     fun update(ctx: Context, text: String) {
-        for ((kind, name) in referenced(text)) {
+        for ((kind, name) in referenced(text).take(MAX_REFS)) {
             runCatching { fetch(ctx, "$BASE/$kind/$name.list", "$kind-$name") }
         }
         for (url in Settings.load(ctx).ruleSetUrls()) {

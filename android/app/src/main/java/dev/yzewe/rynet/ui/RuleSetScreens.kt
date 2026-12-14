@@ -137,7 +137,7 @@ internal fun SetRow(set: RuleSet, index: Int, count: Int, modifier: Modifier, on
         title = setName(set),
         summary = entries(set.size),
         modifier = modifier.padding(bottom = Segments.Gap).semantics { role = Role.Switch },
-        below = { ActionTag(set.action, set.server?.profile) }
+        below = { ActionTag(set.action, set.server?.profile?.let { p -> if (set.backups.isEmpty()) p else "$p +${set.backups.size}" }) }
     ) {
         Switch(checked = set.enabled, onCheckedChange = null)
     }
@@ -190,9 +190,9 @@ fun RuleSetScreen(id: String?, settings: Settings, onChange: (Settings) -> Unit,
                             Column(Modifier.padding(16.dp)) {
                                 Text(stringResource(R.string.rules_action), style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(12.dp))
-                                Choice(RuleAction.entries, set.action, { res.getString(it.title) }, { a -> update(set.copy(action = a, server = set.server.takeIf { a == RuleAction.Server })) }, raised = true)
+                                Choice(RuleAction.entries, set.action, { res.getString(it.title) }, { a -> update(set.copy(action = a, server = set.server.takeIf { a == RuleAction.Server }, backups = if (a == RuleAction.Server) set.backups else emptyList())) }, raised = true)
                                 AnimatedVisibility(set.action == RuleAction.Server, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                                    ServerPicker(set.server) { update(set.copy(server = it)) }
+                                    ServerOrderPicker(set.servers) { list -> update(set.copy(server = list.firstOrNull(), backups = list.drop(1))) }
                                 }
                                 AnimatedVisibility(set.apps.isNotEmpty() && set.action != RuleAction.Direct && Build.VERSION.SDK_INT < 29) {
                                     Text(
@@ -681,7 +681,8 @@ private const val TEXT_MAX = 3800
 internal fun ImportSetSheet(set: RuleSet, apps: List<App>, onDismiss: () -> Unit, onAdd: (RuleSet) -> Unit) {
     val c = MaterialTheme.colorScheme
     var action by rememberSaveable { mutableStateOf(set.action) }
-    var server by remember { mutableStateOf(set.server) }
+    var servers by remember { mutableStateOf(set.servers) }
+    val server = servers.firstOrNull()
     val labels = remember(apps) { apps.associate { it.pkg to it.label } }
     val res = LocalResources.current
     AppSheet(
@@ -693,7 +694,7 @@ internal fun ImportSetSheet(set: RuleSet, apps: List<App>, onDismiss: () -> Unit
                 PillButton(
                     stringResource(R.string.rules_add),
                     {
-                        onAdd(set.copy(action = action, server = server.takeIf { action == RuleAction.Server }))
+                        onAdd(set.copy(action = action, server = server.takeIf { action == RuleAction.Server }, backups = if (action == RuleAction.Server) servers.drop(1) else emptyList()))
                         onDismiss()
                     },
                     Modifier.weight(1f),
@@ -726,7 +727,7 @@ internal fun ImportSetSheet(set: RuleSet, apps: List<App>, onDismiss: () -> Unit
             Header(stringResource(R.string.rules_action))
             Choice(RuleAction.entries, action, { res.getString(it.title) }, { action = it })
             AnimatedVisibility(action == RuleAction.Server, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                ServerPicker(server) { server = it }
+                ServerOrderPicker(servers) { servers = it }
             }
         }
     }

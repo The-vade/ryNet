@@ -13,13 +13,25 @@ object GeoDat {
     private val REF = Regex("\"(geosite|geoip):(!?)([A-Za-z0-9._@!-]+)\"", RegexOption.IGNORE_CASE)
     private val KINDS = listOf("geosite" to "Geositeurl", "geoip" to "Geoipurl")
     private const val MAX_ENTRY = 64 shl 20
+    private const val MAX_REFS = 128
 
     fun isOwn(name: String) = OWN.containsMatchIn(name)
 
     private fun url(o: JSONObject, key: String): String? {
         val k = o.keys().asSequence().firstOrNull { it.equals(key, ignoreCase = true) } ?: return null
-        return o.optString(k).trim().takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        return o.optString(k).trim().takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
     }
+
+    internal fun publicHost(url: String): Boolean = runCatching {
+        val host = URL(url).host.trim('[', ']')
+        if (host.isEmpty() || host.equals("localhost", true) || host.endsWith(".localhost", true) || host.endsWith(".local", true)) return false
+        java.net.InetAddress.getAllByName(host).none { a ->
+            val b = a.address
+            a.isLoopbackAddress || a.isSiteLocalAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress ||
+                (b.size == 4 && (b[0].toInt() == 0 || b[0].toInt() == 100 && (b[1].toInt() and 0xc0) == 64 || b[0].toInt() == -87 && b[1].toInt() == -2)) ||
+                (b.size == 16 && (b[0].toInt() and 0xfe) == 0xfc)
+        }
+    }.getOrDefault(false)
 
     private fun tag(url: String): String {
         val d = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
@@ -29,6 +41,8 @@ object GeoDat {
     private fun refs(text: String, kind: String): Set<String> = REF.findAll(text).filter { it.groupValues[1].equals(kind, true) }
         .map { it.groupValues[3].lowercase() }
         .filter { !isOwn(it) && !(kind == "geoip" && it == "private") }
+        .distinct()
+        .take(MAX_REFS)
         .toSet()
 
     private fun file(ctx: Context, kind: String, tag: String, name: String) = File(Geo.dir(ctx), "$kind-$tag-$name.list")
@@ -56,8 +70,10 @@ object GeoDat {
     }
 
     private fun fetch(ctx: Context, kind: String, url: String, tag: String, wanted: Set<String>) {
+        if (!publicHost(url)) return
         val etag = File(Geo.dir(ctx), "$kind-$tag.etag")
         val conn = URL(url).openConnection() as HttpURLConnection
+        conn.instanceFollowRedirects = false
         conn.connectTimeout = 15_000
         conn.readTimeout = 60_000
         if (etag.exists() && wanted.all { file(ctx, kind, tag, it).exists() }) conn.setRequestProperty("If-None-Match", etag.readText())

@@ -139,7 +139,6 @@ const SETUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_quiet(on: bool) -> bool {
-    rv_xhttp::transport::set_quiet(on);
     QUIET.swap(on, std::sync::atomic::Ordering::Relaxed) != on
 }
 
@@ -1378,6 +1377,27 @@ mod tests {
         );
         let g = engine(RoutingMode::Global);
         assert_eq!(first(g.dns_route(&crate::dns::query_for("ya.ru", crate::dns::TYPE_A))), DnsHop::Direct(DEFAULT_DNS.parse().unwrap()));
+    }
+
+    #[test]
+    fn rule_to_a_server_group_takes_its_first_member() {
+        let link = "trojan://pw@backup.example:443?type=tcp&security=tls&sni=backup.example#b";
+        let v = serde_json::json!({"servers": [{"config": link, "profile": "b", "tag": "rynet-app0", "backups": [{"config": link, "profile": "b"}]}]});
+        let mut p = profile();
+        crate::tune::Tune::from_json(&v).unwrap().apply(&mut p).unwrap();
+        let opts = Options { user_rules: "DOMAIN-SUFFIX,example.org,rynet-app0".into(), routing: RoutingMode::Global, ..Options::default() };
+        let e = Engine::new(&p, &GeoData::default(), None, &opts).unwrap();
+        let (out, trace) = e.route_tagged(&RouteCtx {
+            domain: Some("www.example.org"),
+            ip: None,
+            port: 443,
+            network: Network::Tcp,
+            protocol: None,
+            inbound_tag: None,
+            process: None,
+        });
+        assert!(matches!(out, Out::Proxy(_)));
+        assert_eq!(trace.last.as_deref(), Some("rynet-app0~0"));
     }
 
     #[test]

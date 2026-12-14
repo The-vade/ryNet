@@ -197,6 +197,7 @@
     <string name="rules_add_n">Add%1$s</string>
     <string name="rules_cancel">Cancel</string>
     <string name="rules_done_n">Done · %1$d</string>
+    <string name="rules_server_order">If the first server does not answer, the rule moves to the next one by number</string>
     <string name="rules_done">Done</string>
     <string name="rules_search">Search</string>
     <string name="rules_system">System</string>

@@ -28,6 +28,7 @@ struct Core {
     system_dns: rv_core::engine::SystemDns,
     generation: u64,
     tid: i32,
+    keep_owner: u64,
     stopping: Arc<std::sync::atomic::AtomicBool>,
     reconf: tokio::sync::mpsc::UnboundedSender<Reconf>,
     resolve: Resolver,
@@ -131,8 +132,28 @@ fn start(
     geo_dir: &str,
     options: &str,
 ) -> Result<Box<Core>, String> {
+    let keep_owner = make_keepalive(env, service).map(rv_stats::own_keepalive).unwrap_or(0);
+    let r = start_inner(env, service, fd, config, profile, hosts, mtu, geo_dir, options, keep_owner);
+    if r.is_err() {
+        rv_stats::release_keepalive(keep_owner);
+    }
+    r
+}
+
+#[allow(clippy::too_many_arguments)]
+fn start_inner(
+    env: &mut JNIEnv,
+    service: &JObject,
+    fd: jint,
+    config: &str,
+    profile: &str,
+    hosts: &str,
+    mtu: jint,
+    geo_dir: &str,
+    options: &str,
+    keep_owner: u64,
+) -> Result<Box<Core>, String> {
     let protect = make_protect(env, service)?;
-    rv_stats::on_keepalive(make_keepalive(env, service).ok());
     let opts_json: serde_json::Value = serde_json::from_str(options).unwrap_or_default();
     rv_net::bootstrap::configure(opts_json.get("serverDns").and_then(|v| v.as_str()).unwrap_or("auto")).map_err(|e| e.to_string())?;
     let stats_path = opts_json.get("statsPath").and_then(|v| v.as_str()).unwrap_or_default();
@@ -297,6 +318,7 @@ fn start(
         started: Instant::now(),
         system_dns,
         tid,
+        keep_owner,
         generation,
         stopping,
         reconf: reconf_tx,
@@ -864,7 +886,7 @@ pub extern "system" fn Java_dev_yzewe_rynet_core_Native_stop(_env: JNIEnv, _cls:
     if let Some(t) = core.thread.take() {
         let _ = t.join();
     }
-    rv_stats::on_keepalive(None);
+    rv_stats::release_keepalive(core.keep_owner);
     let t = if rv_stats::get(Slot::Generation) == core.generation {
         Totals::now()
     } else {

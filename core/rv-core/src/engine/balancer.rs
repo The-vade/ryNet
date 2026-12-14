@@ -101,7 +101,8 @@ impl Engine {
             if list.is_empty() {
                 return None;
             }
-            let (t, p) = list[crate::balance::random(list.len())];
+            let pick = if matches!(self.strategies.get(tag), Some(crate::balance::Strategy::Fallback)) { 0 } else { crate::balance::random(list.len()) };
+            let (t, p) = list[pick];
             return Some((t.clone(), Out::Proxy(p.clone())));
         }
         let all = choices.get(tag)?;

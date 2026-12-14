@@ -14,6 +14,7 @@ data class RuleSet(
     val icon: Int = 0,
     val action: RuleAction = RuleAction.Proxy,
     val server: Selection? = null,
+    val backups: List<Selection> = emptyList(),
     val enabled: Boolean = true,
     val domains: List<String> = emptyList(),
     val apps: List<String> = emptyList(),
@@ -21,6 +22,7 @@ data class RuleSet(
     val geosite: List<String> = emptyList()
 ) {
     val size: Int get() = domains.size + apps.size + ips.size + geosite.size
+    val servers: List<Selection> get() = listOfNotNull(server) + backups
 
     fun mihomo(target: String?): List<String> {
         val to = if (action == RuleAction.Server) target ?: return emptyList() else action.mihomo
@@ -54,6 +56,7 @@ object RuleSets {
         sets.map { s ->
             body(s).put("id", s.id).put("enabled", s.enabled)
                 .apply { s.server?.let { put("sub", it.sub).put("profile", it.profile) } }
+                .apply { if (s.backups.isNotEmpty()) put("backups", Selection.toJson(s.backups)) }
         }
     )
 
@@ -63,7 +66,8 @@ object RuleSets {
         read(o)?.copy(
             id = o.optString("id").ifEmpty { newId() },
             enabled = o.optBoolean("enabled", true),
-            server = server
+            server = server,
+            backups = Selection.fromJson(o.optJSONArray("backups"))
         )?.let { if (it.action == RuleAction.Server && it.server == null) it.copy(action = RuleAction.Proxy) else it }
     }
 
