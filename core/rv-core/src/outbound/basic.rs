@@ -103,6 +103,7 @@ impl BasicProxy {
         socket.connect(SocketAddr::new(ip, port)).await?;
         if let Some(packet) = udp_packet(first.0, &first.1) {
             socket.send(&packet).await?;
+            rv_stats::add(rv_stats::Slot::VpnUp, first.1.len() as u64);
         }
         let mut buffer = vec![0u8; 65536];
         let mut closed = [0u8; 1];
@@ -115,6 +116,7 @@ impl BasicProxy {
                     let Some((dest,data)) = packet else { return Ok(()) };
                     let Some(packet) = udp_packet(dest,&data) else { continue };
                     socket.send(&packet).await?;
+                    rv_stats::add(rv_stats::Slot::VpnUp, data.len() as u64);
                     crate::udp_touch(&mut last,idle.as_mut(),UDP_IDLE);
                 }
                 n = socket.recv(&mut buffer) => {

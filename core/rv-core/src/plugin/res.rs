@@ -977,10 +977,10 @@ impl AppUdp {
         })
     }
 
-    pub fn deliver(&self, dst: SocketAddr, data: &[u8]) {
+    pub fn deliver(&self, dst: SocketAddr, data: &[u8]) -> bool {
         let mut rx = self.rx.borrow_mut();
         if rx.len() >= DGRAM_QUEUE {
-            return;
+            return false;
         }
         let mut d = Vec::with_capacity(19 + data.len());
         put_socket_addr(&mut d, dst);
@@ -990,6 +990,7 @@ impl AppUdp {
         if self.want_read.replace(false) {
             push(&self.shared, ev::READABLE, self.id.get());
         }
+        true
     }
 
     pub fn recv(&self, out: &mut [u8]) -> Result<usize, (i32, String)> {

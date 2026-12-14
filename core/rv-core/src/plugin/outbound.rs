@@ -286,7 +286,9 @@ impl PluginOutbound {
         inst.shared.apps.set(inst.shared.apps.get() + 1);
         let _session = Session(inst.shared.clone(), h);
         inst.shared.push(ev::OPEN, h, conn::UDP);
-        u.deliver(first.0, &first.1);
+        if u.deliver(first.0, &first.1) {
+            rv_stats::add(rv_stats::Slot::VpnUp, first.1.len() as u64);
+        }
         drop(inst);
         let idle = tokio::time::sleep(crate::UDP_IDLE);
         tokio::pin!(idle);
@@ -295,7 +297,9 @@ impl PluginOutbound {
             tokio::select! {
                 p = rx.recv() => {
                     let Some((dst, data)) = p else { return Ok(()) };
-                    u.deliver(dst, &data);
+                    if u.deliver(dst, &data) {
+                        rv_stats::add(rv_stats::Slot::VpnUp, data.len() as u64);
+                    }
                     crate::udp_touch(&mut last, idle.as_mut(), crate::UDP_IDLE);
                 }
                 _ = u.notify.notified() => {

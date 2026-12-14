@@ -427,26 +427,13 @@ fn ping(
     ping_url: &str,
     tune: &str,
 ) -> Result<String, String> {
-    let since = PING_GEN.load(std::sync::atomic::Ordering::SeqCst);
+    let since = PING_CANCEL.ticket();
     let wanted: Vec<String> = serde_json::from_str(remarks).map_err(|e| e.to_string())?;
     let all = rv_config::parse_subscription_dial(config).map_err(|e| e.to_string())?;
     let tune_json: serde_json::Value = serde_json::from_str(tune).unwrap_or_default();
     rv_net::bootstrap::configure(tune_json.get("serverDns").and_then(|v| v.as_str()).unwrap_or("auto")).map_err(|e| e.to_string())?;
     let tune = rv_core::tune::Tune::from_json(&tune_json)?;
-    let mut names: Vec<String> = Vec::new();
-    let mut profiles: Vec<rv_config::Profile> = Vec::new();
-    let mut broken: Vec<(String, String)> = Vec::new();
-    for r in &wanted {
-        let Some(mut p) = rv_config::find_profile(&all, r) else { continue };
-        match tune.apply(&mut p) {
-            Ok(()) => {
-                names.push(p.remarks.clone());
-                profiles.push(p);
-            }
-            Err(e) => broken.push((p.remarks.clone(), e)),
-        }
-    }
-    drop(all);
+    let rv_core::ping::Batch { names, profiles, broken } = rv_core::ping::prepare(all, wanted, &tune);
     let protect = if service.is_null() { None } else { Some(make_protect(env, service)?) };
     let mode = rv_core::ping::Mode::from_code(mode);
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
@@ -462,12 +449,7 @@ fn ping(
             let _ = env.delete_local_ref(e);
         }
     }
-    let opts = rv_core::ping::Opts {
-        parallel: parallel.max(0) as usize,
-        timeout: std::time::Duration::from_millis(if timeout_ms > 0 { timeout_ms as u64 } else { 5000 }),
-        url: rv_core::ping::ProbeUrl::parse(ping_url).unwrap_or_default(),
-        cancel: None,
-    };
+    let opts = rv_core::ping::Opts::for_batch(parallel.max(0) as usize, timeout_ms.max(0) as u64, ping_url);
     let mut done: Vec<Option<Result<u32, String>>> = vec![None; names.len()];
     let finished = rt.block_on(async {
         let stream = rv_core::ping::ping_stream(profiles, mode, protect, opts, |i, r| {
@@ -494,7 +476,7 @@ fn ping(
         });
         tokio::select! {
             out = stream => Some(out),
-            () = ping_cancelled(since) => None,
+            () = PING_CANCEL.cancelled(since) => None,
         }
     });
     rt.shutdown_background();
@@ -532,11 +514,11 @@ fn countries(
     let protect = if service.is_null() { None } else { Some(make_protect(env, service)?) };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     let timeout = std::time::Duration::from_millis(if timeout_ms > 0 { timeout_ms as u64 } else { 5000 });
-    let since = PING_GEN.load(std::sync::atomic::Ordering::SeqCst);
+    let since = PING_CANCEL.ticket();
     let res = rt.block_on(async {
         tokio::select! {
             out = rv_core::ping::countries(profiles, protect, parallel.max(0) as usize, timeout) => out,
-            () = ping_cancelled(since) => Vec::new(),
+            () = PING_CANCEL.cancelled(since) => Vec::new(),
         }
     });
     rt.shutdown_background();
@@ -752,29 +734,11 @@ pub extern "system" fn Java_dev_yzewe_rynet_core_Native_speedtest<'l>(
     }
 }
 
-static PING_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static PING_CANCELLED: tokio::sync::Notify = tokio::sync::Notify::const_new();
-
-fn ping_cancel() {
-    PING_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    PING_CANCELLED.notify_waiters();
-}
-
-async fn ping_cancelled(since: u64) {
-    loop {
-        let notified = PING_CANCELLED.notified();
-        tokio::pin!(notified);
-        notified.as_mut().enable();
-        if PING_GEN.load(std::sync::atomic::Ordering::SeqCst) != since {
-            return;
-        }
-        notified.await;
-    }
-}
+static PING_CANCEL: rv_core::ping::Cancellation = rv_core::ping::Cancellation::new();
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_yzewe_rynet_core_Native_pingCancel(_env: JNIEnv, _cls: JClass) {
-    ping_cancel();
+    PING_CANCEL.cancel();
 }
 
 #[unsafe(no_mangle)]
@@ -1160,14 +1124,14 @@ mod tests {
     #[tokio::test]
     async fn ping_cancel_hits_only_pings_started_before_it() {
         let ms = std::time::Duration::from_millis;
-        let early = PING_GEN.load(std::sync::atomic::Ordering::SeqCst);
-        let running = tokio::spawn(ping_cancelled(early));
+        let early = PING_CANCEL.ticket();
+        let running = tokio::spawn(PING_CANCEL.cancelled(early));
         tokio::time::sleep(ms(20)).await;
         assert!(!running.is_finished());
-        ping_cancel();
+        PING_CANCEL.cancel();
         tokio::time::timeout(ms(500), running).await.expect("cancel reaches a running ping").unwrap();
-        let late = PING_GEN.load(std::sync::atomic::Ordering::SeqCst);
-        assert!(tokio::time::timeout(ms(50), ping_cancelled(late)).await.is_err(), "a ping started after the cancel keeps going");
-        assert!(tokio::time::timeout(ms(50), ping_cancelled(early)).await.is_ok(), "a later ping does not undo the earlier cancel");
+        let late = PING_CANCEL.ticket();
+        assert!(tokio::time::timeout(ms(50), PING_CANCEL.cancelled(late)).await.is_err(), "a ping started after the cancel keeps going");
+        assert!(tokio::time::timeout(ms(50), PING_CANCEL.cancelled(early)).await.is_ok(), "a later ping does not undo the earlier cancel");
     }
 }
