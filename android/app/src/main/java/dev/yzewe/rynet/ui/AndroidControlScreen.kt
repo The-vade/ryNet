@@ -4,6 +4,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -102,14 +103,38 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                         Item(
                             Glyph.Palette,
                             MaterialShapes.Cookie9Sided,
-                            "Open Android security settings",
-                            "View the system-provided security and administrator controls",
+                            "Open supervision settings",
+                            "Open Android's supervision page when supported, otherwise open security settings",
+                            action = true
+                        ) {
+                            val supervisionIntent = if (Build.VERSION.SDK_INT >= 37) {
+                                Intent("android.settings.SUPERVISION_SETTINGS")
+                            } else {
+                                Intent(Settings.ACTION_SECURITY_SETTINGS)
+                            }
+                            runCatching {
+                                context.startActivity(supervisionIntent)
+                            }.onFailure {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                                    .onFailure {
+                                        runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                                    }
+                            }
+                        },
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Official Family Link guide",
+                            "Google's instructions for parents, including the approved supervision process",
                             action = true
                         ) {
                             runCatching {
-                                context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
-                            }.onFailure {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://support.google.com/families/answer/9055704")
+                                    )
+                                )
                             }
                         }
                     )
