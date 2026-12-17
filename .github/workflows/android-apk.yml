@@ -37,6 +37,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android NDK
         run: sdkmanager "ndk;29.0.14206865"
@@ -50,7 +52,7 @@ jobs:
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
           # The repository's local gradle.properties points to a Fedora-only JDK path.
-          sed -i '/^org\.gradle\.java\.home=/d' android/gradle.properties
+          sed -i '/^org\\.gradle\\.java\\.home=/d' android/gradle.properties
           chmod +x android/gradlew
 
       - name: Build release APK
