@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.UserManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,29 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
     }
     val isRynetProfileOwner = remember(context, refreshId) {
         runCatching { policy.isProfileOwnerApp(context.packageName) }.getOrDefault(false)
+    }
+
+    val userManager = remember(context) {
+        context.getSystemService(Context.USER_SERVICE) as UserManager
+    }
+    val installRestriction = remember(context, refreshId) {
+        runCatching { userManager.hasUserRestriction("no_install_unknown_sources") }.getOrDefault(false)
+    }
+    val globalInstallRestriction = remember(context, refreshId) {
+        runCatching { userManager.hasUserRestriction("no_install_unknown_sources_globally") }.getOrDefault(false)
+    }
+    val developerOptionsEnabled = remember(context, refreshId) {
+        runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        }.getOrDefault(false)
+    }
+    val oemUnlockEnabled = remember(context, refreshId) {
+        runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.OEM_UNLOCK_ENABLED, 0) == 1
+        }.getOrNull()
+    }
+    val rynetCanRequestInstalls = remember(context, refreshId) {
+        runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
     }
     var rootCheckId by remember { mutableIntStateOf(0) }
     var rootResult by remember { mutableStateOf("Not checked") }
@@ -176,6 +200,60 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                 )
 
                 Text(
+                    "Developer options and APK installation",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                )
+                Group(
+                    listOf(
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Developer options",
+                            if (developerOptionsEnabled) "Enabled" else "Disabled",
+                            onClick = null
+                        ),
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "OEM unlocking",
+                            when (oemUnlockEnabled) {
+                                true -> "Enabled in Android settings"
+                                false -> "Disabled in Android settings"
+                                null -> "Status unavailable on this device"
+                            },
+                            onClick = null
+                        ),
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Open developer settings",
+                            "Open Android Developer Options. OEM unlocking remains subject to device and administrator policy.",
+                            action = true
+                        ) {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                            }.onFailure {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                            }
+                        },
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Unknown-source install policy",
+                            when {
+                                globalInstallRestriction -> "Blocked globally by device policy"
+                                installRestriction -> "Blocked by device/user policy"
+                                rynetCanRequestInstalls -> "No reported policy block; ryNet is allowed to request installs"
+                                else -> "No policy block reported; this app does not currently have install permission"
+                            },
+                            onClick = null
+                        )
+                    )
+                )
+
+                Text(
                     "Family Link and other supervision",
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.titleMedium,
@@ -244,7 +322,7 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                 )
 
                 Text(
-                    "This screen is diagnostic only. It does not remove administrators, change device ownership, freeze apps, or disable Family Link. Changes to parental supervision must be made through Google's official parent/guardian flow.",
+                    "This screen reports Android settings and restrictions. It cannot override administrator policy, force OEM unlocking, remove Family Link, or change account-level supervision. Use the device owner's approved settings flow for managed restrictions.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
