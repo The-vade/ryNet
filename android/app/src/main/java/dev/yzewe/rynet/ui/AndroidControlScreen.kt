@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -53,12 +54,17 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                 val process = ProcessBuilder("su", "-c", "id")
                     .redirectErrorStream(true)
                     .start()
-                val output = process.inputStream.bufferedReader().use { it.readText().trim() }
-                val exitCode = process.waitFor()
-                if (exitCode == 0 && output.contains("uid=0")) {
-                    "Root access confirmed: $output"
+                if (!process.waitFor(15, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    "Root check timed out after 15 seconds. If a root prompt appeared, approve or deny it and try again."
                 } else {
-                    "Root not granted (exit $exitCode): " + output.ifBlank { "No output" }
+                    val output = process.inputStream.bufferedReader().use { it.readText().trim() }
+                    val exitCode = process.exitValue()
+                    if (exitCode == 0 && output.contains("uid=0")) {
+                        "Root access confirmed: $output"
+                    } else {
+                        "Root not granted (exit $exitCode): " + output.ifBlank { "No output" }
+                    }
                 }
             }.getOrElse { error ->
                 "Root check unavailable: ${error.message ?: error.javaClass.simpleName}"
@@ -122,7 +128,7 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                             MaterialShapes.Cookie9Sided,
                             "Active device administrators",
                             if (activeAdmins.isEmpty()) "No active administrators reported to this app"
-                            else activeAdmins.joinToString("\\n"),
+                            else activeAdmins.joinToString("\n"),
                             onClick = null
                         ),
                         Item(
