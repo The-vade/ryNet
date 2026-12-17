@@ -48,7 +48,8 @@ class SettingsActivity : ComponentActivity() {
                 SettingsScreen(
                     version = version,
                     onPage = { open(PAGE + it.name) },
-                    onDiag = { open(ANDROID_CONTROL) },
+                    onDiag = { open(DIAG) },
+                    onAndroidControl = { open(ANDROID_CONTROL) },
                     onBack = ::finish
                 )
             }
