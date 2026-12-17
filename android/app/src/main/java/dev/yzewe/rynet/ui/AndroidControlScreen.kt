@@ -33,14 +33,15 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
     val policy = remember(context) {
         context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
     }
-    val activeAdmins = remember(context) {
+    var refreshId by remember { mutableIntStateOf(0) }
+    val activeAdmins = remember(context, refreshId) {
         runCatching { policy.activeAdmins.orEmpty().map { it.flattenToShortString() } }
             .getOrDefault(emptyList())
     }
-    val isRynetDeviceOwner = remember(context) {
+    val isRynetDeviceOwner = remember(context, refreshId) {
         runCatching { policy.isDeviceOwnerApp(context.packageName) }.getOrDefault(false)
     }
-    val isRynetProfileOwner = remember(context) {
+    val isRynetProfileOwner = remember(context, refreshId) {
         runCatching { policy.isProfileOwnerApp(context.packageName) }.getOrDefault(false)
     }
     var rootCheckId by remember { mutableIntStateOf(0) }
@@ -123,6 +124,15 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                 )
                 Group(
                     listOf(
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Refresh device status",
+                            "Re-read active administrators and ownership after returning from Android Settings.",
+                            action = true
+                        ) {
+                            refreshId++
+                        },
                         Item(
                             Glyph.Palette,
                             MaterialShapes.Cookie9Sided,
