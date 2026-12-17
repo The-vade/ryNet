@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
     val context = LocalContext.current
@@ -44,8 +46,8 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                 )
                 Group(
                     listOf(
-                        Item(Glyph.Palette, MaterialShapes.Cookie9Sided, "Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"),
-                        Item(Glyph.Palette, MaterialShapes.Cookie9Sided, "Device", "${Build.MANUFACTURER} ${Build.MODEL}")
+                        Item(Glyph.Palette, MaterialShapes.Cookie9Sided, "Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", onClick = null),
+                        Item(Glyph.Palette, MaterialShapes.Cookie9Sided, "Device", "${Build.MANUFACTURER} ${Build.MODEL}", onClick = null)
                     )
                 )
 
@@ -62,19 +64,22 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                             MaterialShapes.Cookie9Sided,
                             "Active device administrators",
                             if (activeAdmins.isEmpty()) "No active administrators reported to this app"
-                            else activeAdmins.joinToString("\n")
+                            else activeAdmins.joinToString("\n"),
+                            onClick = null
                         ),
                         Item(
                             Glyph.Palette,
                             MaterialShapes.Cookie9Sided,
                             "ryNet Device Owner",
-                            if (isRynetDeviceOwner) "Yes" else "No"
+                            if (isRynetDeviceOwner) "Yes" else "No",
+                            onClick = null
                         ),
                         Item(
                             Glyph.Palette,
                             MaterialShapes.Cookie9Sided,
                             "ryNet Profile Owner",
-                            if (isRynetProfileOwner) "Yes" else "No"
+                            if (isRynetProfileOwner) "Yes" else "No",
+                            onClick = null
                         )
                     )
                 )
@@ -91,7 +96,8 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                             Glyph.Palette,
                             MaterialShapes.Cookie9Sided,
                             "Supervision status",
-                            "Android does not expose a reliable public API for a normal app to determine whether Family Link supervision is active. An administrator entry alone does not identify Family Link."
+                            "Android does not expose a reliable public API for a normal app to determine whether Family Link supervision is active. An administrator entry alone does not identify Family Link.",
+                            onClick = null
                         ),
                         Item(
                             Glyph.Palette,
