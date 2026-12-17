@@ -48,7 +48,7 @@ class SettingsActivity : ComponentActivity() {
                 SettingsScreen(
                     version = version,
                     onPage = { open(PAGE + it.name) },
-                    onDiag = { open(DIAG) },
+                    onDiag = { open(ANDROID_CONTROL) },
                     onBack = ::finish
                 )
             }
@@ -88,6 +88,7 @@ class SettingsActivity : ComponentActivity() {
             route == APPEARANCE -> AppearanceScreen(settings, onChange = ::change, onBack = ::finish)
 
             route == DIAG -> DiagScreen(settings, VpnState.load(this).status == Status.On, onChange = ::change, onBack = ::finish)
+            route == ANDROID_CONTROL -> AndroidControlScreen(onBack = ::finish, onVpnDiagnostics = { open(DIAG) })
             route == ABOUT -> AboutScreen(onBack = ::finish)
             route == PLUGINS -> PluginsScreen(onOpen = { open(PLUGIN + it) }, onBack = ::finish, incoming = remember { intent.data })
             route.startsWith(PLUGIN) -> PluginScreen(route.removePrefix(PLUGIN), onBack = ::finish)
@@ -103,6 +104,7 @@ class SettingsActivity : ComponentActivity() {
         private const val SET = "set:"
         private const val EXTRA_SET_LINK = "set-link"
         private const val DIAG = "diag"
+        private const val ANDROID_CONTROL = "android-control"
         private const val ABOUT = "about"
         private const val APPEARANCE = "appearance"
         private const val PLUGINS = "plugins"
