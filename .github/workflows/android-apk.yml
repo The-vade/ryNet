@@ -3,7 +3,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/android-control-diagnostics]
     paths:
       - "android/**"
       - "core/**"
