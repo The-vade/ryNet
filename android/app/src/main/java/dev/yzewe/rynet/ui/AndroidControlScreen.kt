@@ -1,0 +1,120 @@
+package dev.yzewe.rynet.ui
+
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun AndroidControlScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val policy = remember(context) {
+        context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+    }
+    val activeAdmins = remember(context) {
+        runCatching { policy.activeAdmins.orEmpty().map { it.flattenToShortString() } }
+            .getOrDefault(emptyList())
+    }
+    val isRynetDeviceOwner = remember(context) {
+        runCatching { policy.isDeviceOwnerApp(context.packageName) }.getOrDefault(false)
+    }
+    val isRynetProfileOwner = remember(context) {
+        runCatching { policy.isProfileOwnerApp(context.packageName) }.getOrDefault(false)
+    }
+
+    PageScaffold("Android Control", onBack) {
+        item {
+            Column {
+                Text(
+                    "Device information",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                )
+                Group(
+                    listOf(
+                        Item(Glyph.Palette, MaterialShapes.Cookie9Sided, "Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"),
+                        Item(Glyph.Palette, MaterialShapes.Cookie9Sided, "Device", "${Build.MANUFACTURER} ${Build.MODEL}")
+                    )
+                )
+
+                Text(
+                    "Device management",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                )
+                Group(
+                    listOf(
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Active device administrators",
+                            if (activeAdmins.isEmpty()) "No active administrators reported to this app"
+                            else activeAdmins.joinToString("\n")
+                        ),
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "ryNet Device Owner",
+                            if (isRynetDeviceOwner) "Yes" else "No"
+                        ),
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "ryNet Profile Owner",
+                            if (isRynetProfileOwner) "Yes" else "No"
+                        )
+                    )
+                )
+
+                Text(
+                    "Family Link and other supervision",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                )
+                Group(
+                    listOf(
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Supervision status",
+                            "Android does not expose a reliable public API for a normal app to determine whether Family Link supervision is active. An administrator entry alone does not identify Family Link."
+                        ),
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Open Android security settings",
+                            "View the system-provided security and administrator controls",
+                            action = true
+                        ) {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                            }.onFailure {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                            }
+                        }
+                    )
+                )
+
+                Text(
+                    "This screen is diagnostic only. It does not remove administrators, change device ownership, freeze apps, or disable Family Link. Changes to parental supervision must be made through Google's official parent/guardian flow.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
+                )
+            }
+        }
+    }
+}
