@@ -3,8 +3,8 @@ package dev.yzewe.rynet.ui
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -13,10 +13,17 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -34,6 +41,29 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
     }
     val isRynetProfileOwner = remember(context) {
         runCatching { policy.isProfileOwnerApp(context.packageName) }.getOrDefault(false)
+    }
+    var rootCheckId by remember { mutableIntStateOf(0) }
+    var rootResult by remember { mutableStateOf("Not checked") }
+
+    LaunchedEffect(rootCheckId) {
+        if (rootCheckId == 0) return@LaunchedEffect
+        rootResult = "Checking… approve or deny the request in your root manager if prompted"
+        rootResult = withContext(Dispatchers.IO) {
+            runCatching {
+                val process = ProcessBuilder("su", "-c", "id")
+                    .redirectErrorStream(true)
+                    .start()
+                val output = process.inputStream.bufferedReader().use { it.readText().trim() }
+                val exitCode = process.waitFor()
+                if (exitCode == 0 && output.contains("uid=0")) {
+                    "Root access confirmed: $output"
+                } else {
+                    "Root not granted (exit $exitCode): " + output.ifBlank { "No output" }
+                }
+            }.getOrElse { error ->
+                "Root check unavailable: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
     }
 
     PageScaffold("Android Control", onBack) {
@@ -53,6 +83,33 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                 )
 
                 Text(
+                    "Root diagnostics",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
+                )
+                Group(
+                    listOf(
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Check root access",
+                            "Runs a read-only 'id' command through su. A root manager may ask for approval.",
+                            action = true
+                        ) {
+                            rootCheckId++
+                        },
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Result",
+                            rootResult,
+                            onClick = null
+                        )
+                    )
+                )
+
+                Text(
                     "Device management",
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.titleMedium,
@@ -65,7 +122,7 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                             MaterialShapes.Cookie9Sided,
                             "Active device administrators",
                             if (activeAdmins.isEmpty()) "No active administrators reported to this app"
-                            else activeAdmins.joinToString("\n"),
+                            else activeAdmins.joinToString("\\n"),
                             onClick = null
                         ),
                         Item(
