@@ -144,6 +144,23 @@ fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
                         Item(
                             Glyph.Palette,
                             MaterialShapes.Cookie9Sided,
+                            "Manage device administrators",
+                            "Open Android's system page. Select an administrator and deactivate it there if Android allows it.",
+                            action = true
+                        ) {
+                            val adminSettings = Intent("android.settings.DEVICE_ADMIN_SETTINGS")
+                            runCatching {
+                                context.startActivity(adminSettings)
+                            }.onFailure {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                                    .onFailure {
+                                        runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                                    }
+                            }
+                        },
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
                             "ryNet Device Owner",
                             if (isRynetDeviceOwner) "Yes" else "No",
                             onClick = null
