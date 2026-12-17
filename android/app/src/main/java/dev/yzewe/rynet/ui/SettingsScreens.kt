@@ -219,12 +219,25 @@ fun SettingsScreen(
     version: String,
     onPage: (SettingsPage) -> Unit,
     onDiag: () -> Unit,
+    onAndroidControl: () -> Unit,
     onBack: () -> Unit
 ) {
     PageScaffold(stringResource(R.string.settings_title), onBack, bottom = 32.dp) {
         item {
             Column {
                 Group(SettingsPage.entries.map { page -> Item(page.icon, page.shape, stringResource(page.title), stringResource(page.summary)) { onPage(page) } }, circles = true)
+                Group(
+                    listOf(
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "Android Control",
+                            "Device administration and supervision diagnostics",
+                            action = true,
+                            onClick = onAndroidControl
+                        )
+                    )
+                )
             }
         }
         item {
