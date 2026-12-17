@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,7 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun AndroidControlScreen(onBack: () -> Unit) {
+fun AndroidControlScreen(onBack: () -> Unit, onVpnDiagnostics: () -> Unit) {
     val context = LocalContext.current
     val policy = remember(context) {
         context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
@@ -105,6 +106,19 @@ fun AndroidControlScreen(onBack: () -> Unit) {
                                 runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
                             }
                         }
+                    )
+                )
+
+                Group(
+                    listOf(
+                        Item(
+                            Glyph.Palette,
+                            MaterialShapes.Cookie9Sided,
+                            "VPN diagnostics",
+                            "Open the existing ryNet diagnostics screen",
+                            action = true,
+                            onClick = onVpnDiagnostics
+                        )
                     )
                 )
 
