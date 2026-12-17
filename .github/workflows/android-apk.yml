@@ -51,8 +51,8 @@ jobs:
       - name: Configure build environment
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
-          # The repository's local gradle.properties points to a Fedora-only JDK path.
-          sed -i '/^org\\.gradle\\.java\\.home=/d' android/gradle.properties
+          # Remove the developer-local JDK path; CI uses JAVA_HOME from setup-java.
+          sed -i '/^org[.]gradle[.]java[.]home=/d' android/gradle.properties
           chmod +x android/gradlew
 
       - name: Build release APK
